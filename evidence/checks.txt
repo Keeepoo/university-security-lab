@@ -1,0 +1,56 @@
+$ docker compose ps
+NAME                                   IMAGE                                COMMAND                  SERVICE      CREATED          STATUS          PORTS
+university-security-lab-keycloak-1     quay.io/keycloak/keycloak:26.4.7     "/opt/keycloak/bin/k…"   keycloak     38 seconds ago   Up 36 seconds   
+university-security-lab-vpn-client-1   university-security-lab-vpn-client   "sh /start.sh"           vpn-client   38 seconds ago   Up 37 seconds   127.0.0.1:18700->8000/tcp, 127.0.0.1:18780->8080/tcp
+university-security-lab-vpn-server-1   university-security-lab-vpn-server   "sh /start.sh"           vpn-server   38 seconds ago   Up 37 seconds   
+university-security-lab-web-1          university-security-lab-web          "gunicorn --bind 10.…"   web          38 seconds ago   Up 37 seconds   
+Exit code: 0
+
+$ curl -sS --max-time 5 -o /dev/null -w HTTP %{http_code}
+ http://127.0.0.1:18700/
+HTTP 200
+Exit code: 0
+
+$ curl -sS --max-time 5 -o /dev/null -w HTTP %{http_code}
+ http://127.0.0.1:18700/about
+HTTP 302
+Exit code: 0
+
+$ docker compose exec -T vpn-client curl -sS --max-time 3 http://172.30.77.10:8000/
+curl: (7) Failed to connect to 172.30.77.10 port 8000 after 0 ms: Could not connect to server
+Exit code: 7
+
+$ docker compose exec -T vpn-server wg show
+interface: server
+  public key: wrCqW94YL4FiUOjbm5d5GaNvaynkECKChKuXx0moSkU=
+  private key: (hidden)
+  listening port: 51820
+
+peer: Bw3WKcVR5IR2k94Aq8W0+qR7JDFVolOfckSXH/NdZHM=
+  endpoint: 172.30.77.20:52115
+  allowed ips: 10.77.0.2/32
+  latest handshake: 38 seconds ago
+  transfer: 1.49 KiB received, 2.65 KiB sent
+Exit code: 0
+
+$ docker compose exec -T vpn-client wg-quick down /config/client.conf
+[#] ip link delete dev client
+Exit code: 0
+
+$ curl -sS --max-time 4 -o /dev/null -w HTTP %{http_code}
+ http://127.0.0.1:18700/
+HTTP 000
+curl: (28) Operation timed out after 4011 milliseconds with 0 bytes received
+Exit code: 28
+
+$ docker compose exec -T vpn-client wg-quick up /config/client.conf
+[#] ip link add client type wireguard
+[#] wg setconf client /dev/fd/63
+[#] ip -4 address add 10.77.0.2/24 dev client
+[#] ip link set mtu 1420 up dev client
+Exit code: 0
+
+$ curl -sS --max-time 5 -o /dev/null -w HTTP %{http_code}
+ http://127.0.0.1:18700/
+HTTP 200
+Exit code: 0

@@ -1,0 +1,39 @@
+name: university-security-lab
+services:
+  vpn-server:
+    build: ./vpn
+    cap_add: [NET_ADMIN]
+    environment:
+      ROLE: server
+    volumes: [./config:/config:ro]
+    networks:
+      transport:
+        ipv4_address: 172.30.77.10
+  vpn-client:
+    build: ./vpn
+    cap_add: [NET_ADMIN]
+    environment:
+      ROLE: client
+    volumes: [./config:/config:ro]
+    ports: ["127.0.0.1:18700:8000", "127.0.0.1:18780:8080"]
+    depends_on: [vpn-server]
+    networks:
+      transport:
+        ipv4_address: 172.30.77.20
+  web:
+    build: ./app
+    network_mode: service:vpn-server
+    depends_on: [vpn-server]
+    env_file: .env
+    restart: on-failure
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: [start-dev, --import-realm, --http-host=10.77.0.1, --hostname=http://127.0.0.1:18780]
+    network_mode: service:vpn-server
+    depends_on: [vpn-server]
+    volumes: [./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro]
+networks:
+  transport:
+    ipam:
+      config:
+        - subnet: 172.30.77.0/24
